@@ -7,6 +7,12 @@ const args = parseCliArgs(process.argv.slice(2));
 const baseUrlArg = typeof args['base-url'] === 'string' ? args['base-url'] : process.env.REGISTRY_BASE_URL;
 const config = await loadRegistryConfig(baseUrlArg);
 const siteRoot = path.join(repoRoot, 'site');
+const portalRoot = path.join(repoRoot, 'portal');
+
+const HOST_REPO_MAP = {
+  hakeidecode: 'https://github.com/yorozuyakoboproject/libhakeidecode',
+  yorozuyakobo: 'https://github.com/yorozuyakoboproject/YorozuyaKobo-Web',
+};
 
 function escapeHtml(value) {
   return String(value)
@@ -19,6 +25,10 @@ function escapeHtml(value) {
 
 function safeJsonForScript(data) {
   return JSON.stringify(data).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
+}
+
+function escapeInlineScript(source) {
+  return source.replace(/<\/script/gi, '<\\/script');
 }
 
 const indexPath = path.join(distRoot, 'index.json');
@@ -36,6 +46,7 @@ for (const hostEntry of indexDoc.hosts) {
   }));
   hostsData.push({
     ...hostEntry,
+    repoUrl: HOST_REPO_MAP[hostEntry.host] || null,
     registryUrl,
     generatedAt: regDoc.generatedAt,
     plugins,
@@ -49,499 +60,200 @@ const catalogData = {
   hosts: hostsData,
 };
 
+const [stylesCss, i18nSource, appSource] = await Promise.all([
+  readFile(path.join(portalRoot, 'styles.css'), 'utf8'),
+  readFile(path.join(portalRoot, 'i18n.js'), 'utf8'),
+  readFile(path.join(portalRoot, 'app.js'), 'utf8'),
+]);
+
+const bundledScript = [
+  '(function () {',
+  "  'use strict';",
+  i18nSource.replace(/^\s*export\s+/gm, ''),
+  appSource.replace(/^\s*import\s+[^;]+;\s*$/gm, ''),
+  '})();',
+].join('\n');
+
 const totalPlugins = hostsData.reduce((sum, host) => sum + host.plugins.length, 0);
-const activeHosts = hostsData.filter((host) => host.status === 'active').length;
+const repoUrl = escapeHtml(catalogData.repository);
 
 const html = `<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>YorozuyaKobo Embedded Web Plugins</title>
-  <meta name="description" content="Multi-host plugin catalog for YorozuyaKobo embedded web tools. Distribution served via jsDelivr CDN with per-file SHA-256 verification." />
-  <style>
-    :root {
-      color-scheme: light dark;
-      --bg: #f6f7f9;
-      --surface: #ffffff;
-      --surface-2: #f0f2f6;
-      --text: #161a23;
-      --muted: #5a6475;
-      --border: #dde2ec;
-      --accent: #2563eb;
-      --accent-soft: rgba(37, 99, 235, 0.1);
-      --ok: #15803d;
-      --ok-soft: rgba(21, 128, 61, 0.12);
-      --warn: #b45309;
-      --warn-soft: rgba(180, 83, 9, 0.12);
-      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #0f1218;
-        --surface: #171c26;
-        --surface-2: #1f2633;
-        --text: #edf1f7;
-        --muted: #9aa4b8;
-        --border: #2a3242;
-        --accent: #60a5fa;
-        --accent-soft: rgba(96, 165, 250, 0.14);
-        --ok: #4ade80;
-        --ok-soft: rgba(74, 222, 128, 0.14);
-        --warn: #fbbf24;
-        --warn-soft: rgba(251, 191, 36, 0.14);
-      }
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: var(--sans);
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.55;
-    }
-    a { color: var(--accent); text-decoration: none; }
-    a:hover { text-decoration: underline; }
-    .container { max-width: 1020px; margin: 0 auto; padding: 28px 20px 60px; }
-    header {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 16px;
-      margin-bottom: 20px;
-    }
-    .title-block h1 { margin: 0 0 6px; font-size: 1.75rem; letter-spacing: -0.02em; }
-    .title-block p { margin: 0; color: var(--muted); font-size: 0.95rem; }
-    .header-actions { display: flex; gap: 8px; align-items: center; }
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 7px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text);
-      font-size: 0.85rem;
-      font-weight: 500;
-      cursor: pointer;
-      transition: border-color 0.15s, background 0.15s;
-    }
-    .btn:hover { border-color: var(--accent); text-decoration: none; }
-    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .notice {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-left: 4px solid var(--accent);
-      border-radius: 10px;
-      padding: 12px 16px;
-      margin-bottom: 22px;
-      font-size: 0.9rem;
-      color: var(--muted);
-    }
-    .notice strong { color: var(--text); }
-    .stats {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-bottom: 20px;
-    }
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 0.8rem;
-      font-weight: 600;
-      background: var(--surface-2);
-      color: var(--muted);
-    }
-    .pill.active { background: var(--ok-soft); color: var(--ok); }
-    .pill.planned { background: var(--warn-soft); color: var(--warn); }
-    .pill.official { background: var(--accent-soft); color: var(--accent); }
-    .toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      margin-bottom: 16px;
-    }
-    .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
-    .tab {
-      padding: 8px 14px;
-      border-radius: 9px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text);
-      font-size: 0.88rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .tab[aria-selected="true"] {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #fff;
-    }
-    .search {
-      min-width: 220px;
-      flex: 0 1 280px;
-      padding: 8px 12px;
-      border-radius: 9px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text);
-      font-size: 0.9rem;
-    }
-    .host-panel {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px 18px;
-      margin-bottom: 18px;
-    }
-    .host-head {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 10px;
-    }
-    .host-head h2 { margin: 0; font-size: 1.1rem; }
-    .url-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 8px 10px;
-    }
-    .url-row code {
-      flex: 1 1 260px;
-      font-family: var(--mono);
-      font-size: 0.82rem;
-      word-break: break-all;
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-      gap: 14px;
-    }
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .card-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 8px;
-    }
-    .card h3 { margin: 0; font-size: 1.02rem; }
-    .card .meta { color: var(--muted); font-size: 0.82rem; }
-    .card .summary { margin: 0; font-size: 0.9rem; color: var(--text); }
-    .tags { display: flex; flex-wrap: wrap; gap: 6px; }
-    .tag {
-      font-size: 0.76rem;
-      padding: 2px 8px;
-      border-radius: 6px;
-      background: var(--surface-2);
-      color: var(--muted);
-    }
-    .card-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: auto;
-      padding-top: 4px;
-    }
-    details {
-      border-top: 1px solid var(--border);
-      padding-top: 8px;
-      font-size: 0.8rem;
-      color: var(--muted);
-    }
-    summary { cursor: pointer; font-weight: 500; }
-    .hash-list {
-      margin: 8px 0 0;
-      padding: 0;
-      list-style: none;
-      display: grid;
-      gap: 6px;
-      font-family: var(--mono);
-      font-size: 0.74rem;
-      word-break: break-all;
-    }
-    .empty {
-      background: var(--surface);
-      border: 1px dashed var(--border);
-      border-radius: 12px;
-      padding: 28px 18px;
-      text-align: center;
-      color: var(--muted);
-    }
-    footer {
-      margin-top: 34px;
-      padding-top: 16px;
-      border-top: 1px solid var(--border);
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      gap: 12px;
-      font-size: 0.84rem;
-      color: var(--muted);
-    }
-  </style>
+  <title>YorozuyaKobo · Embedded Web Plugins</title>
+  <meta name="description" content="Multi-host embedded web plugin showcase portal. Distribution is served via jsDelivr CDN with per-file SHA-256 verification." />
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('yk.plugins.portal.theme.v1');
+        if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+      } catch (e) {}
+    })();
+  </script>
+  <style>${stylesCss}</style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <div class="title-block">
-        <h1 id="page-title">YorozuyaKobo Embedded Web Plugins</h1>
-        <p id="page-subtitle">多宿主嵌入式 Web 工具插件目录 · 展示与文档站</p>
+  <div class="backdrop-grid" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#top">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="7" y="7" width="10" height="10" rx="2"/>
+            <path d="M9 1v3m6-3v3M9 20v3m6-3v3M20 9h3M20 15h3M1 9h3M1 15h3"/>
+          </svg>
+        </span>
+        <span>YorozuyaKobo</span>
+        <span class="brand-badge" id="brand-badge">Plugins</span>
+      </a>
+
+      <div class="topbar-controls">
+        <div class="lang-select-wrap">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="2" y1="12" x2="22" y2="12"/>
+            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+          </svg>
+          <select id="lang-select" class="lang-select" aria-label="Select language"></select>
+          <svg class="lang-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9"/>
+          </svg>
+        </div>
+
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme"></button>
+
+        <a class="btn" href="${repoUrl}" target="_blank" rel="noopener noreferrer">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.11.79-.25.79-.56v-2c-3.2.7-3.88-1.54-3.88-1.54-.52-1.34-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.47.11-3.06 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.77.11 3.06.74.8 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.26 5.67.42.36.79 1.07.79 2.16v3.2c0 .31.21.68.8.56A11.5 11.5 0 0 0 12 .5Z"/>
+          </svg>
+          <span id="github-link-label">GitHub</span>
+        </a>
       </div>
-      <div class="header-actions">
-        <button id="lang-toggle" class="btn" type="button">EN / 中文</button>
-        <a class="btn" href="${escapeHtml(catalogData.repository)}" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </div>
+  </header>
+
+  <main class="container" id="top">
+    <section class="hero">
+      <div class="hero-eyebrow">
+        <span class="status-dot"></span>
+        <span id="hero-eyebrow-text">YorozuyaKobo Project · Official &amp; Community Catalog</span>
       </div>
-    </header>
+      <h1 id="hero-title">Embedded Web Plugins Catalog</h1>
+      <p class="hero-lead" id="hero-lead"></p>
 
-    <div class="notice" id="cdn-notice"></div>
+      <div class="arch-grid">
+        <div class="arch-card">
+          <div class="arch-icon" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="14" rx="2"/>
+              <line x1="8" y1="21" x2="16" y2="21"/>
+              <line x1="12" y1="18" x2="12" y2="21"/>
+            </svg>
+          </div>
+          <div>
+            <h2 id="arch-showcase-title">Pages for Showcase Only</h2>
+            <p id="arch-showcase-desc"></p>
+          </div>
+        </div>
 
-    <div class="stats">
-      <span class="pill active" id="stat-hosts">${activeHosts} active host(s)</span>
-      <span class="pill official" id="stat-plugins">${totalPlugins} plugin(s)</span>
-      <span class="pill" id="stat-updated">Updated: ${escapeHtml(catalogData.generatedAt)}</span>
-    </div>
+        <div class="arch-card">
+          <div class="arch-icon copper" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"/>
+              <path d="M3.6 9h16.8M3.6 15h16.8M11.5 3a17 17 0 0 0 0 18M12.5 3a17 17 0 0 1 0 18"/>
+            </svg>
+          </div>
+          <div>
+            <h2 id="arch-cdn-title">Unpacked jsDelivr Delivery</h2>
+            <p id="arch-cdn-desc"></p>
+          </div>
+        </div>
 
-    <div class="toolbar">
-      <div class="tabs" id="host-tabs" role="tablist"></div>
-      <input id="search-input" class="search" type="search" placeholder="搜索插件名称、ID、标签..." />
-    </div>
+        <div class="arch-card">
+          <div class="arch-icon good" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              <path d="m9 12 2 2 4-4"/>
+            </svg>
+          </div>
+          <div>
+            <h2 id="arch-hash-title">Per-file SHA-256 Integrity</h2>
+            <p id="arch-hash-desc"></p>
+          </div>
+        </div>
+      </div>
+    </section>
 
-    <section class="host-panel" id="host-panel"></section>
-    <section id="plugin-list"></section>
+    <section class="catalog-section">
+      <div class="controls-bar">
+        <div class="tabs" id="host-tabs" role="tablist"></div>
+        <div class="search-group">
+          <div class="search-wrap">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input id="search-input" class="search-input" type="search" autocomplete="off" />
+            <span class="kbd-hint" aria-hidden="true">/</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="host-banner" id="host-banner"></div>
+      <div class="filter-row" id="filter-row"></div>
+      <div id="plugin-list"></div>
+    </section>
+
+    <section class="guide-section">
+      <div class="guide-head">
+        <div>
+          <h2 id="guide-title">Submit a Community DIY Plugin</h2>
+          <p id="guide-subtitle"></p>
+        </div>
+        <a class="btn soft" href="${repoUrl}#submitting-a-community-diy-plugin" target="_blank" rel="noopener noreferrer">
+          <span id="guide-action-label">Read Guide</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+            <polyline points="15 3 21 3 21 9"/>
+            <line x1="10" y1="14" x2="21" y2="3"/>
+          </svg>
+        </a>
+      </div>
+
+      <div class="steps-grid">
+        <div class="step-card">
+          <span class="step-num">1</span>
+          <h3 id="step-1-title"></h3>
+          <p id="step-1-desc"></p>
+        </div>
+        <div class="step-card">
+          <span class="step-num">2</span>
+          <h3 id="step-2-title"></h3>
+          <p id="step-2-desc"></p>
+        </div>
+        <div class="step-card">
+          <span class="step-num">3</span>
+          <h3 id="step-3-title"></h3>
+          <p id="step-3-desc"></p>
+        </div>
+      </div>
+    </section>
 
     <footer>
-      <span id="footer-note"></span>
-      <a href="${escapeHtml(catalogData.repository)}#submitting-a-community-diy-plugin" target="_blank" rel="noopener noreferrer" id="footer-submit">Submit Community Plugin</a>
+      <span id="footer-summary"></span>
+      <div class="footer-links">
+        <span id="footer-portal-note"></span>
+      </div>
     </footer>
-  </div>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script id="catalog-data" type="application/json">${safeJsonForScript(catalogData)}</script>
-  <script>
-    const catalog = JSON.parse(document.getElementById('catalog-data').textContent);
-    let locale = (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh-CN' : 'en';
-    let selectedHost = catalog.hosts.find((h) => h.status === 'active')?.host || catalog.hosts[0]?.host || '';
-    let query = '';
-
-    const i18n = {
-      'zh-CN': {
-        subtitle: '多宿主嵌入式 Web 工具插件目录 · 仅用于浏览与文档展示',
-        notice: '<strong>分发说明：</strong>本 GitHub Pages 站点仅用于展示插件目录与校验信息，不直接提供插件下载。宿主插件市场统一从 <strong>jsDelivr CDN (@dist 分支)</strong> 拉取展开文件，并按 <code>registry.json</code> 中的逐文件 SHA-256 进行完整性校验。',
-        activeHosts: (n) => n + ' 个活跃宿主',
-        pluginCount: (n) => n + ' 个已发布插件',
-        updated: (t) => '构建时间：' + t,
-        searchPlaceholder: '搜索插件名称、ID、标签...',
-        registryLabel: 'jsDelivr 插件源地址（填入宿主插件管理器）',
-        copySource: '复制源地址',
-        copyManifest: '复制 manifestUrl',
-        copied: '已复制',
-        homepage: '源码 / 主页',
-        hashes: 'SHA-256 逐文件校验表',
-        aggregate: '整包指纹',
-        empty: '当前宿主暂无匹配插件。',
-        planned: '规划中',
-        active: '已启用',
-        official: '官方',
-        community: '社区',
-        footerNote: '插件产物托管于 dist 分支并通过 jsDelivr 分发，不含二进制 .zip。',
-        footerSubmit: '提交社区 DIY 插件',
-        contract: (api, schema) => 'API v' + api + ' · Schema v' + schema,
-      },
-      en: {
-        subtitle: 'Multi-host embedded web plugin catalog · Documentation & showcase only',
-        notice: '<strong>Distribution Note:</strong> This GitHub Pages site is a human-readable catalog only and does not serve plugin files. Host apps fetch unpacked artifacts from <strong>jsDelivr CDN (@dist branch)</strong> and verify per-file SHA-256 hashes declared in <code>registry.json</code>.',
-        activeHosts: (n) => n + ' active host(s)',
-        pluginCount: (n) => n + ' published plugin(s)',
-        updated: (t) => 'Generated: ' + t,
-        searchPlaceholder: 'Search by name, id, or tag...',
-        registryLabel: 'jsDelivr Registry URL (paste into host Plugin Manager)',
-        copySource: 'Copy Registry URL',
-        copyManifest: 'Copy manifestUrl',
-        copied: 'Copied',
-        homepage: 'Source / Homepage',
-        hashes: 'Per-file SHA-256 hashes',
-        aggregate: 'Aggregate digest',
-        empty: 'No matching plugins for this host yet.',
-        planned: 'Planned',
-        active: 'Active',
-        official: 'Official',
-        community: 'Community',
-        footerNote: 'Artifacts are published unpacked to the dist branch and served via jsDelivr without binary .zip archives.',
-        footerSubmit: 'Submit a Community Plugin',
-        contract: (api, schema) => 'API v' + api + ' · Schema v' + schema,
-      },
-    };
-
-    function pickText(value) {
-      if (typeof value === 'string') return value;
-      if (!value || typeof value !== 'object') return '';
-      return locale === 'zh-CN' ? (value['zh-CN'] || value.en || '') : (value.en || value['zh-CN'] || '');
-    }
-
-    function formatBytes(bytes) {
-      if (typeof bytes !== 'number') return '';
-      if (bytes < 1024) return bytes + ' B';
-      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KiB';
-      return (bytes / (1024 * 1024)).toFixed(2) + ' MiB';
-    }
-
-    function esc(text) {
-      return String(text)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-    }
-
-    async function copyText(button, value, idleLabel) {
-      const t = i18n[locale];
-      try {
-        await navigator.clipboard.writeText(value);
-        button.textContent = t.copied;
-        setTimeout(() => { button.textContent = idleLabel; }, 1400);
-      } catch {
-        window.prompt(idleLabel, value);
-      }
-    }
-
-    function render() {
-      const t = i18n[locale];
-      document.documentElement.lang = locale;
-      document.getElementById('page-subtitle').textContent = t.subtitle;
-      document.getElementById('cdn-notice').innerHTML = t.notice;
-      document.getElementById('stat-hosts').textContent = t.activeHosts(catalog.hosts.filter((h) => h.status === 'active').length);
-      document.getElementById('stat-plugins').textContent = t.pluginCount(catalog.hosts.reduce((s, h) => s + h.plugins.length, 0));
-      document.getElementById('stat-updated').textContent = t.updated(catalog.generatedAt.replace('T', ' ').replace('Z', ' UTC'));
-      document.getElementById('search-input').placeholder = t.searchPlaceholder;
-      document.getElementById('footer-note').textContent = t.footerNote;
-      document.getElementById('footer-submit').textContent = t.footerSubmit;
-
-      const tabsEl = document.getElementById('host-tabs');
-      tabsEl.innerHTML = catalog.hosts.map((host) => {
-        const active = host.host === selectedHost;
-        return '<button class="tab" type="button" role="tab" aria-selected="' + active + '" data-host="' + esc(host.host) + '">' +
-          esc(pickText(host.name)) + ' (' + host.plugins.length + ')</button>';
-      }).join('');
-      for (const btn of tabsEl.querySelectorAll('button[data-host]')) {
-        btn.addEventListener('click', () => {
-          selectedHost = btn.dataset.host;
-          render();
-        });
-      }
-
-      const host = catalog.hosts.find((h) => h.host === selectedHost) || catalog.hosts[0];
-      const hostPanel = document.getElementById('host-panel');
-      if (!host) {
-        hostPanel.innerHTML = '';
-        return;
-      }
-      hostPanel.innerHTML =
-        '<div class="host-head">' +
-          '<h2>' + esc(pickText(host.name)) + ' <span class="pill ' + esc(host.status) + '">' + esc(host.status === 'active' ? t.active : t.planned) + '</span></h2>' +
-          '<span class="pill">' + esc(t.contract(host.apiVersion, host.manifestSchemaVersion)) + '</span>' +
-        '</div>' +
-        '<div class="meta" style="margin-bottom:6px;font-size:0.82rem;color:var(--muted);">' + esc(t.registryLabel) + '</div>' +
-        '<div class="url-row">' +
-          '<code>' + esc(host.registryUrl) + '</code>' +
-          '<button class="btn primary" type="button" id="copy-registry-btn">' + esc(t.copySource) + '</button>' +
-        '</div>';
-      document.getElementById('copy-registry-btn').addEventListener('click', (ev) => {
-        copyText(ev.currentTarget, host.registryUrl, t.copySource);
-      });
-
-      const q = query.trim().toLowerCase();
-      const filtered = host.plugins.filter((p) => {
-        if (!q) return true;
-        const haystack = [
-          p.id,
-          p.slug,
-          pickText(p.name),
-          pickText(p.summary),
-          p.author,
-          ...(p.tags || []),
-        ].join(' ').toLowerCase();
-        return haystack.includes(q);
-      });
-
-      const listEl = document.getElementById('plugin-list');
-      if (!filtered.length) {
-        listEl.innerHTML = '<div class="empty">' + esc(t.empty) + '</div>';
-        return;
-      }
-
-      listEl.innerHTML = '<div class="grid">' + filtered.map((p, idx) => {
-        const fileRows = Object.entries(p.files || {}).map(([rel, hash]) =>
-          '<li><strong>' + esc(rel) + '</strong><br/>' + esc(hash) + '</li>'
-        ).join('');
-        const tagsHtml = (p.tags || []).map((tag) => '<span class="tag">' + esc(tag) + '</span>').join('');
-        return '<article class="card">' +
-          '<div class="card-top">' +
-            '<div>' +
-              '<h3>' + esc(pickText(p.name)) + '</h3>' +
-              '<div class="meta"><code>' + esc(p.id) + '</code> · v' + esc(p.version) + ' · ' + esc(formatBytes(p.size)) + '</div>' +
-            '</div>' +
-            '<span class="pill ' + esc(p.tier === 'official' ? 'official' : '') + '">' + esc(p.tier === 'official' ? t.official : t.community) + '</span>' +
-          '</div>' +
-          '<p class="summary">' + esc(pickText(p.summary)) + '</p>' +
-          '<div class="meta">' + esc(p.author) + (p.license ? ' · ' + esc(p.license) : '') + ' · ' + esc(p.kind) + '</div>' +
-          (tagsHtml ? '<div class="tags">' + tagsHtml + '</div>' : '') +
-          '<div class="card-actions">' +
-            '<button class="btn primary" type="button" data-copy-manifest="' + idx + '">' + esc(t.copyManifest) + '</button>' +
-            (p.homepage ? '<a class="btn" href="' + esc(p.homepage) + '" target="_blank" rel="noopener noreferrer">' + esc(t.homepage) + '</a>' : '') +
-          '</div>' +
-          '<details>' +
-            '<summary>' + esc(t.hashes) + ' (' + Object.keys(p.files || {}).length + ')</summary>' +
-            '<ul class="hash-list">' +
-              fileRows +
-              '<li><strong>' + esc(t.aggregate) + '</strong><br/>' + esc(p.sha256 || '') + '</li>' +
-            '</ul>' +
-          '</details>' +
-        '</article>';
-      }).join('') + '</div>';
-
-      for (const btn of listEl.querySelectorAll('button[data-copy-manifest]')) {
-        btn.addEventListener('click', () => {
-          const item = filtered[Number(btn.dataset.copyManifest)];
-          if (item) copyText(btn, item.cdnManifestUrl, t.copyManifest);
-        });
-      }
-    }
-
-    document.getElementById('lang-toggle').addEventListener('click', () => {
-      locale = locale === 'zh-CN' ? 'en' : 'zh-CN';
-      render();
-    });
-    document.getElementById('search-input').addEventListener('input', (ev) => {
-      query = ev.target.value;
-      render();
-    });
-
-    render();
-  </script>
+  <script>${escapeInlineScript(bundledScript)}</script>
 </body>
 </html>
 `;

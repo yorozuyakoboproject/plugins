@@ -3,7 +3,7 @@
   "plugins": ["typescript", "oxc"],
   "categories": { "correctness": "error" },
   "env": { "browser": true, "worker": true },
-  "ignorePatterns": [".cache/", "dist/", "node_modules/", "templates/"],
+  "ignorePatterns": [".cache/", "dist/", "site/", "node_modules/", "templates/"],
   "overrides": [
     {
       "files": ["scripts/**/*.mjs", "hosts/*/adapter.mjs"],

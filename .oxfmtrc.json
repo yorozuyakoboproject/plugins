@@ -3,5 +3,5 @@
   "printWidth": 120,
   "singleQuote": true,
   "sortPackageJson": false,
-  "ignorePatterns": [".cache/", "dist/", "node_modules/", "package-lock.json"]
+  "ignorePatterns": [".cache/", "dist/", "site/", "node_modules/", "package-lock.json"]
 }
