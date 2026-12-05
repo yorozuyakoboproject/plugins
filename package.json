@@ -1,0 +1,33 @@
+{
+  "name": "embedded-plugins",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Multi-host community and official plugin repository for embedded web tools.",
+  "workspaces": [
+    "hosts/*"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "sync-community": "node scripts/sync-community.mjs",
+    "check": "node scripts/check.mjs",
+    "registry": "node scripts/build-registry.mjs",
+    "site": "node scripts/build-site.mjs",
+    "release": "node scripts/build.mjs && node scripts/sync-community.mjs && node scripts/check.mjs && node scripts/build-registry.mjs",
+    "test": "node scripts/verify-adapters.mjs",
+    "typecheck": "node scripts/typecheck.mjs",
+    "lint": "oxlint --deny-warnings .",
+    "fmt": "oxfmt --write .",
+    "fmt:check": "oxfmt --check ."
+  },
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "devDependencies": {
+    "fflate": "^0.8.3",
+    "oxfmt": "^0.74.0",
+    "oxlint": "^1.89.0",
+    "typescript": "~6.0.3",
+    "vite": "^8.3.1"
+  }
+}

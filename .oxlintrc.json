@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "oxc"],
+  "categories": { "correctness": "error" },
+  "env": { "browser": true, "worker": true },
+  "ignorePatterns": [".cache/", "dist/", "node_modules/", "templates/"],
+  "overrides": [
+    {
+      "files": ["scripts/**/*.mjs", "hosts/*/adapter.mjs"],
+      "env": { "browser": false, "worker": false, "node": true }
+    }
+  ]
+}

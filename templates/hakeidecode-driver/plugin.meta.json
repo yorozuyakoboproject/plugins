@@ -1,0 +1,14 @@
+{
+  "slug": "example-driver",
+  "name": {
+    "en": "Square Wave Generator Example",
+    "zh-CN": "方波发生驱动示例"
+  },
+  "summary": {
+    "en": "Synthetic Web Worker capture driver template for libhakeidecode.",
+    "zh-CN": "适用于 libhakeidecode 的虚拟 Web Worker 采集驱动模板。"
+  },
+  "tags": ["template", "synthetic"],
+  "author": "your-name",
+  "license": "MIT"
+}

@@ -1,0 +1,12 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "paths": {
+      "@hakei/sdk": ["../../../hosts/hakeidecode/sdk/index.ts"]
+    },
+    "types": []
+  },
+  "include": ["src/**/*.ts"]
+}

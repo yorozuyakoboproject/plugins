@@ -1,0 +1,15 @@
+{
+  "slug": "sipeed-slogic8u2-webusb",
+  "name": {
+    "en": "Sipeed SLogic8 U2",
+    "zh-CN": "矽速 SLogic8 U2"
+  },
+  "summary": {
+    "en": "Native WebUSB capture driver for the Sipeed SLogic8 U2 logic analyzer.",
+    "zh-CN": "矽速 SLogic8 U2 逻辑分析仪原生 WebUSB 采集驱动。"
+  },
+  "tags": ["webusb", "logic-analyzer", "sipeed"],
+  "author": "xizeyoupan",
+  "homepage": "https://github.com/yorozuyakoboproject/plugins/tree/main/packages/hakeidecode/sipeed-slogic8u2-webusb",
+  "license": "MIT"
+}

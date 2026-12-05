@@ -1,0 +1,14 @@
+{
+  "slug": "example-decoder",
+  "name": {
+    "en": "Pulse Counter Example",
+    "zh-CN": "脉冲计数器示例"
+  },
+  "summary": {
+    "en": "Counts active pulses and measures pulse widths on a single logic channel.",
+    "zh-CN": "统计单通道有效脉冲并测量脉宽。"
+  },
+  "tags": ["timing", "example"],
+  "author": "your-name",
+  "license": "MIT"
+}

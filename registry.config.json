@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "repository": "https://github.com/yorozuyakoboproject/plugins",
+  "baseUrl": "https://cdn.jsdelivr.net/gh/yorozuyakoboproject/plugins@dist",
+  "hosts": {
+    "hakeidecode": {
+      "name": {
+        "en": "Hakei Logic Analyzer",
+        "zh-CN": "Hakei 逻辑分析仪"
+      },
+      "status": "active",
+      "apiVersion": 1,
+      "manifestSchemaVersion": 1
+    },
+    "yorozuyakobo": {
+      "name": {
+        "en": "YorozuyaKobo Web",
+        "zh-CN": "万事屋工坊 Web"
+      },
+      "status": "active",
+      "apiVersion": 2,
+      "manifestSchemaVersion": 2
+    },
+    "web-serial": {
+      "name": {
+        "en": "Web Serial",
+        "zh-CN": "Web 串口工具"
+      },
+      "status": "planned",
+      "apiVersion": 1,
+      "manifestSchemaVersion": 1
+    }
+  }
+}

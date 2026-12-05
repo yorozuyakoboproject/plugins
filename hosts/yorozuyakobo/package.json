@@ -1,0 +1,11 @@
+{
+  "name": "@plugins/host-yorozuyakobo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.1",
+    "@tsconfig/svelte": "^5.0.8",
+    "svelte": "^5.57.1"
+  }
+}

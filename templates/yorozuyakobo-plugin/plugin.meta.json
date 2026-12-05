@@ -1,0 +1,14 @@
+{
+  "slug": "example-yorozuya-tool",
+  "name": {
+    "en": "Example Tool",
+    "zh-CN": "示例工具插件"
+  },
+  "summary": {
+    "en": "Minimal YorozuyaKobo Web v2 plugin template.",
+    "zh-CN": "YorozuyaKobo Web v2 极简工具插件模板。"
+  },
+  "tags": ["template", "ui"],
+  "author": "your-name",
+  "license": "MIT"
+}

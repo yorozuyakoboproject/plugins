@@ -1,0 +1,101 @@
+name: Publish Plugin Registry
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-registry
+  cancel-in-progress: false
+
+jobs:
+  publish-dist:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run sync-community
+      - run: npm run check
+      - run: npm run registry -- --base-url "https://cdn.jsdelivr.net/gh/${{ github.repository }}@dist"
+      - run: npm run site -- --base-url "https://cdn.jsdelivr.net/gh/${{ github.repository }}@dist"
+
+      - name: Publish unpacked dist artifacts to dist branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          WORK_DIR="$(mktemp -d)"
+          trap 'rm -rf "$WORK_DIR"' EXIT
+
+          if git ls-remote --exit-code --heads origin dist >/dev/null 2>&1; then
+            git clone --depth 1 --branch dist --single-branch "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$WORK_DIR"
+            find "$WORK_DIR" -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
+          else
+            git init -b dist "$WORK_DIR"
+            git -C "$WORK_DIR" remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          fi
+
+          cp -a dist/. "$WORK_DIR"/
+
+          if find "$WORK_DIR" -path "$WORK_DIR/.git" -prune -o -type f -iname '*.zip' -print | grep -q .; then
+            echo "::error::Refusing to publish binary .zip archives to dist branch."
+            exit 1
+          fi
+
+          git -C "$WORK_DIR" config user.name "github-actions[bot]"
+          git -C "$WORK_DIR" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$WORK_DIR" add -A
+
+          if git -C "$WORK_DIR" diff --cached --quiet; then
+            echo "No changes to publish on dist branch."
+          else
+            git -C "$WORK_DIR" commit -m "chore(registry): publish dist from ${GITHUB_SHA::7}"
+            git -C "$WORK_DIR" push origin dist
+          fi
+
+      - name: Purge jsDelivr cache for registry indexes
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const cfg = JSON.parse(fs.readFileSync("registry.config.json", "utf8"));
+            const repo = process.env.GITHUB_REPOSITORY;
+            const paths = ["index.json", ...Object.keys(cfg.hosts).map((h) => `${h}/registry.json`)];
+            Promise.all(paths.map(async (p) => {
+              const url = `https://purge.jsdelivr.net/gh/${repo}@dist/${p}`;
+              try {
+                const res = await fetch(url);
+                console.log(`[purge] ${res.status} ${url}`);
+              } catch (err) {
+                console.warn(`::warning::Failed to purge ${url}: ${err.message}`);
+              }
+            })).catch(() => {});
+          '
+
+      - name: Upload GitHub Pages portal artifact (showcase only, no plugin files)
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy-pages:
+    needs: publish-dist
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

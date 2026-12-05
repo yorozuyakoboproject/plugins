@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 2,
+  "apiVersion": 2,
+  "id": "example.yorozuya-tool",
+  "name": "Example Tool",
+  "version": "1.0.0",
+  "description": "Minimal YorozuyaKobo Web v2 plugin template.",
+  "author": "your-name",
+  "order": 200,
+  "entry": "index.js",
+  "style": "style.css",
+  "inject": ["ui"],
+  "provides": [],
+  "contracts": {
+    "ui": 1
+  },
+  "permissions": {}
+}
