@@ -1,0 +1,45 @@
+{
+  "registrySchema": 1,
+  "host": "hakeidecode",
+  "repository": "https://github.com/yorozuyakoboproject/plugins",
+  "generatedAt": "2026-12-05T16:50:33.561Z",
+  "plugins": [
+    {
+      "id": "driver.slogic8u2",
+      "slug": "sipeed-slogic8u2-webusb",
+      "tier": "official",
+      "host": "hakeidecode",
+      "kind": "driver",
+      "version": "1.0.0",
+      "apiVersion": 1,
+      "manifestSchemaVersion": 1,
+      "name": {
+        "en": "Sipeed SLogic8 U2",
+        "zh-CN": "矽速 SLogic8 U2"
+      },
+      "summary": {
+        "en": "Native WebUSB capture driver for the Sipeed SLogic8 U2 logic analyzer.",
+        "zh-CN": "矽速 SLogic8 U2 逻辑分析仪原生 WebUSB 采集驱动。"
+      },
+      "tags": [
+        "webusb",
+        "logic-analyzer",
+        "sipeed"
+      ],
+      "author": "xizeyoupan",
+      "homepage": "https://github.com/yorozuyakoboproject/plugins/tree/main/packages/hakeidecode/sipeed-slogic8u2-webusb",
+      "license": "MIT",
+      "manifestUrl": "./official/sipeed-slogic8u2-webusb/1.0.0/manifest.json",
+      "files": {
+        "manifest.json": "435d2a81c643d322991ff84c24cbd1046865d86bd85c373a7aa34f72c307b7d7",
+        "slogic8u2.js": "f57c44fba6369648881729584a6720e11b9ca4a059137ccaa8471f8f7acb270c"
+      },
+      "size": 22441,
+      "sha256": "6983bc4e7188e934ea4c1c1c1aae25ce1611e07ae3ef91c7a1e88ea95627b629",
+      "hostMeta": {
+        "hasWorker": true,
+        "componentId": "slogic8u2"
+      }
+    }
+  ]
+}
