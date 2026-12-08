@@ -1,0 +1,49 @@
+.df-gauge-root {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  padding: 6px 2px;
+}
+
+.df-gauge-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.df-gauge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 10px;
+  overflow: auto;
+}
+
+.df-gauge-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--wb-radius-sm, 10px);
+  border: 1px solid var(--wb-border);
+  background: var(--wb-surface-subtle);
+}
+
+.df-gauge-ch {
+  font-size: 12px;
+  color: var(--wb-muted);
+}
+
+.df-gauge-val {
+  font-size: 22px;
+  line-height: 1.2;
+  font-family: var(--wb-font-mono);
+  color: var(--wb-accent);
+}
+
+.df-gauge-minmax {
+  font-size: 11px;
+  font-family: var(--wb-font-mono);
+  color: var(--wb-faint, var(--wb-muted));
+}

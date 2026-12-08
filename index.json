@@ -2,7 +2,7 @@
   "registrySchema": 1,
   "repository": "https://github.com/yorozuyakoboproject/plugins",
   "baseUrl": "https://cdn.jsdelivr.net/gh/yorozuyakoboproject/plugins@dist",
-  "generatedAt": "2026-12-05T16:59:59.523Z",
+  "generatedAt": "2026-12-08T16:01:36.869Z",
   "hosts": [
     {
       "host": "hakeidecode",
@@ -29,16 +29,16 @@
       "pluginCount": 0
     },
     {
-      "host": "web-serial",
+      "host": "dataflow",
       "name": {
-        "en": "Web Serial",
-        "zh-CN": "Web 串口工具"
+        "en": "YorozuyaKobo DataFlow",
+        "zh-CN": "万事屋工坊 DataFlow"
       },
-      "status": "planned",
+      "status": "active",
       "apiVersion": 1,
       "manifestSchemaVersion": 1,
-      "registryUrl": "https://cdn.jsdelivr.net/gh/yorozuyakoboproject/plugins@dist/web-serial/registry.json",
-      "pluginCount": 0
+      "registryUrl": "https://cdn.jsdelivr.net/gh/yorozuyakoboproject/plugins@dist/dataflow/registry.json",
+      "pluginCount": 1
     }
   ]
 }

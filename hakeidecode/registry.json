@@ -2,7 +2,7 @@
   "registrySchema": 1,
   "host": "hakeidecode",
   "repository": "https://github.com/yorozuyakoboproject/plugins",
-  "generatedAt": "2026-12-05T16:59:59.523Z",
+  "generatedAt": "2026-12-08T16:01:36.869Z",
   "plugins": [
     {
       "id": "driver.slogic8u2",

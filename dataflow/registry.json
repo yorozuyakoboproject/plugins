@@ -1,0 +1,55 @@
+{
+  "registrySchema": 1,
+  "host": "dataflow",
+  "repository": "https://github.com/yorozuyakoboproject/plugins",
+  "generatedAt": "2026-12-08T16:01:36.869Z",
+  "plugins": [
+    {
+      "id": "official.dataflow.numeric-gauge",
+      "slug": "numeric-gauge",
+      "tier": "official",
+      "host": "dataflow",
+      "kind": "widget",
+      "version": "1.0.0",
+      "apiVersion": 1,
+      "manifestSchemaVersion": 1,
+      "name": {
+        "en": "Multi-Channel Numeric Gauge",
+        "zh-CN": "多通道数字仪表卡"
+      },
+      "summary": {
+        "en": "Real-time multi-channel numeric readout widget with per-channel min/max peak tracking and reset.",
+        "zh-CN": "实时多通道数字仪表控件，支持逐通道当前值、最小/最大峰值追踪与一键清零。"
+      },
+      "tags": [
+        "widget",
+        "gauge",
+        "telemetry",
+        "channels"
+      ],
+      "author": "xizeyoupan",
+      "homepage": "https://github.com/yorozuyakoboproject/plugins/tree/main/packages/dataflow/numeric-gauge",
+      "license": "MIT",
+      "manifestUrl": "./official/numeric-gauge/1.0.0/manifest.json",
+      "files": {
+        "index.js": "d5d6b63a2f0dfe88ff78d7c5f824491ad1ee414fe324ae92b45be8dbf890dbaf",
+        "manifest.json": "3f3456795f18b2144b3bd612d74ad5de963eb5f0aaadb41467a6e61c7d77b516",
+        "style.css": "685239b4b9593bfcc0e84a8835d1d61eccd27a736e1e2ff60db389fb6f88fa06"
+      },
+      "size": 7989,
+      "sha256": "39aa786151475092fc195b782a52a175a7b3fa9dc40f4a94416989734fcb43d0",
+      "hostMeta": {
+        "runtime": "main",
+        "sdkVersion": "^1.0.0",
+        "contributes": {
+          "widgets": [
+            "official-numeric-gauge"
+          ]
+        },
+        "capabilities": {
+          "sharedArrayBuffer": "optional"
+        }
+      }
+    }
+  ]
+}
