@@ -1,0 +1,12 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "paths": {
+      "@workbench/sdk": ["../../../hosts/dataflow/sdk/index.ts"]
+    },
+    "types": []
+  },
+  "include": ["src/**/*.ts"]
+}

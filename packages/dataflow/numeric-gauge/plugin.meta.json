@@ -1,0 +1,15 @@
+{
+  "slug": "numeric-gauge",
+  "name": {
+    "en": "Multi-Channel Numeric Gauge",
+    "zh-CN": "多通道数字仪表卡"
+  },
+  "summary": {
+    "en": "Real-time multi-channel numeric readout widget with per-channel min/max peak tracking and reset.",
+    "zh-CN": "实时多通道数字仪表控件，支持逐通道当前值、最小/最大峰值追踪与一键清零。"
+  },
+  "tags": ["widget", "gauge", "telemetry", "channels"],
+  "author": "xizeyoupan",
+  "homepage": "https://github.com/yorozuyakoboproject/plugins/tree/main/packages/dataflow/numeric-gauge",
+  "license": "MIT"
+}

@@ -13,6 +13,7 @@ const tempRoot = await mkdtemp(path.join(cacheBase, 'smoke-'));
 try {
   const hakeiAdapter = await loadHostAdapter('hakeidecode');
   const ykAdapter = await loadHostAdapter('yorozuyakobo');
+  const dfAdapter = await loadHostAdapter('dataflow');
 
   // 1. Test hakeidecode decoder & driver templates end-to-end
   for (const tpl of ['hakeidecode-decoder', 'hakeidecode-driver']) {
@@ -161,6 +162,62 @@ try {
   assert.deepEqual(regEntry.files, expectedHashes.files);
   assert.equal(regEntry.sha256, expectedHashes.sha256);
   console.log('[smoke] official sipeed-slogic8u2-webusb unpacked dist + per-file SHA-256 verified');
+
+  // 5. Test dataflow template + official numeric-gauge plugin + built-in ID prefix guard
+  {
+    const dfTplOut = path.join(tempRoot, 'df-template');
+    const builtDfTpl = await dfAdapter.build({
+      pluginDir: path.join(repoRoot, 'templates', 'dataflow-plugin'),
+      outDir: dfTplOut,
+    });
+    const zipDf = buildDeterministicZip(builtDfTpl.files, { maxBytes: dfAdapter.PACKAGE_LIMITS.maxZipBytes });
+    const verifiedDf = await dfAdapter.verifyPackage({ files: extractZipPackage(zipDf) });
+    assert.equal(verifiedDf.manifest.id, 'ext.example.dataflow-widget');
+    assert.equal(verifiedDf.manifest.schemaVersion, 1);
+    assert.equal(verifiedDf.manifest.apiVersion, 1);
+    console.log(`[smoke] dataflow-plugin template verified (${zipDf.byteLength} B)`);
+
+    assert.throws(
+      () =>
+        dfAdapter.validateManifest({
+          schemaVersion: 1,
+          apiVersion: 1,
+          id: 'wb.plugin.codec-streams',
+          name: 'Spoofed Builtin',
+          version: '1.0.0',
+          entry: 'index.js',
+        }),
+      /reserved built-in prefix/i,
+    );
+
+    const dfOfficialOut = path.join(tempRoot, 'df-official');
+    const builtDfOfficial = await dfAdapter.build({
+      pluginDir: path.join(repoRoot, 'packages', 'dataflow', 'numeric-gauge'),
+      outDir: dfOfficialOut,
+    });
+    const expectedDfHashes = hashFileMap(builtDfOfficial.files);
+    const distDfDir = path.join(
+      repoRoot,
+      'dist',
+      'dataflow',
+      'official',
+      'numeric-gauge',
+      builtDfOfficial.manifest.version,
+    );
+    for (const [rel, expectedSha] of Object.entries(expectedDfHashes.files)) {
+      const diskBytes = await readFile(path.join(distDfDir, rel));
+      assert.equal(sha256Hex(diskBytes), expectedSha, `Disk hash mismatch for dataflow ${rel}`);
+    }
+    const dfRegistry = decodeUtf8Json(
+      await readFile(path.join(repoRoot, 'dist', 'dataflow', 'registry.json')),
+      'dist/dataflow/registry.json',
+    );
+    const dfRegEntry = dfRegistry.plugins.find((item) => item.slug === 'numeric-gauge');
+    assert.ok(dfRegEntry, 'Expected numeric-gauge entry in dist/dataflow/registry.json');
+    assert.deepEqual(dfRegEntry.files, expectedDfHashes.files);
+    assert.equal(dfRegEntry.sha256, expectedDfHashes.sha256);
+    console.log('[smoke] official dataflow numeric-gauge unpacked dist + per-file SHA-256 verified');
+  }
 } finally {
   await rm(tempRoot, { recursive: true, force: true });
 }

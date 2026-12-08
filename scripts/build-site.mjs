@@ -12,6 +12,7 @@ const portalRoot = path.join(repoRoot, 'portal');
 const HOST_REPO_MAP = {
   hakeidecode: 'https://github.com/yorozuyakoboproject/libhakeidecode',
   yorozuyakobo: 'https://github.com/yorozuyakoboproject/YorozuyaKobo-Web',
+  dataflow: 'https://github.com/yorozuyakoboproject/YorozuyaKobo-DataFlow',
 };
 
 function escapeHtml(value) {

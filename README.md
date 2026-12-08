@@ -4,11 +4,11 @@ Multi-host official & community plugin repository serving browser-based embedded
 
 ## Supported Hosts
 
-| Host ID        | Target Project                                                              | Plugin Contract                                              | Status  | Registry Endpoint             |
-| :------------- | :-------------------------------------------------------------------------- | :----------------------------------------------------------- | :------ | :---------------------------- |
-| `hakeidecode`  | [libhakeidecode](https://github.com/yorozuyakoboproject/libhakeidecode)     | `schemaVersion: 1`, `apiVersion: 1` (ESM + Worker SDK)       | Active  | `/hakeidecode/registry.json`  |
-| `yorozuyakobo` | [YorozuyaKobo-Web](https://github.com/yorozuyakoboproject/YorozuyaKobo-Web) | `schemaVersion: 2`, `apiVersion: 2` (Svelte 5 + Permissions) | Active  | `/yorozuyakobo/registry.json` |
-| `web-serial`   | Web Serial                                                                  | Planned                                                      | Planned | `/web-serial/registry.json`   |
+| Host ID        | Target Project                                                                        | Plugin Contract                                              | Status | Registry Endpoint             |
+| :------------- | :------------------------------------------------------------------------------------ | :----------------------------------------------------------- | :----- | :---------------------------- |
+| `hakeidecode`  | [libhakeidecode](https://github.com/yorozuyakoboproject/libhakeidecode)               | `schemaVersion: 1`, `apiVersion: 1` (ESM + Worker SDK)       | Active | `/hakeidecode/registry.json`  |
+| `yorozuyakobo` | [YorozuyaKobo-Web](https://github.com/yorozuyakoboproject/YorozuyaKobo-Web)           | `schemaVersion: 2`, `apiVersion: 2` (Svelte 5 + Permissions) | Active | `/yorozuyakobo/registry.json` |
+| `dataflow`     | [YorozuyaKobo-DataFlow](https://github.com/yorozuyakoboproject/YorozuyaKobo-DataFlow) | `schemaVersion: 1`, `apiVersion: 1` (`@workbench/sdk` ESM)   | Active | `/dataflow/registry.json`     |
 
 ## Three-Tier Distribution Model
 

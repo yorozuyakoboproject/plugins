@@ -1,0 +1,7 @@
+.df-example-widget {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  color: var(--wb-ink);
+}

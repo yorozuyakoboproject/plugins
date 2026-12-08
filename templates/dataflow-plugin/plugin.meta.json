@@ -1,0 +1,14 @@
+{
+  "slug": "example-dataflow-widget",
+  "name": {
+    "en": "Example DataFlow Widget",
+    "zh-CN": "DataFlow 示例控件"
+  },
+  "summary": {
+    "en": "Minimal YorozuyaKobo DataFlow widget plugin template.",
+    "zh-CN": "YorozuyaKobo DataFlow 极简控件插件模板。"
+  },
+  "tags": ["template", "widget"],
+  "author": "your-name",
+  "license": "MIT"
+}

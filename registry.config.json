@@ -21,12 +21,12 @@
       "apiVersion": 2,
       "manifestSchemaVersion": 2
     },
-    "web-serial": {
+    "dataflow": {
       "name": {
-        "en": "Web Serial",
-        "zh-CN": "Web 串口工具"
+        "en": "YorozuyaKobo DataFlow",
+        "zh-CN": "万事屋工坊 DataFlow"
       },
-      "status": "planned",
+      "status": "active",
       "apiVersion": 1,
       "manifestSchemaVersion": 1
     }

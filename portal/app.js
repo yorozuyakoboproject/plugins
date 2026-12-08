@@ -85,6 +85,12 @@ function formatKind(kind) {
     service: 'kindService',
     core: 'kindCore',
     plugin: 'kindPlugin',
+    widget: 'kindWidget',
+    codec: 'kindCodec',
+    transport: 'kindTransport',
+    tool: 'kindTool',
+    theme: 'kindTheme',
+    view: 'kindView',
   };
   return map[kind] ? msg(map[kind]) : kind;
 }
