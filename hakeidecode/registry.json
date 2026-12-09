@@ -2,7 +2,7 @@
   "registrySchema": 1,
   "host": "hakeidecode",
   "repository": "https://github.com/yorozuyakoboproject/plugins",
-  "generatedAt": "2026-12-08T16:01:36.869Z",
+  "generatedAt": "2026-12-09T16:44:28.574Z",
   "plugins": [
     {
       "id": "driver.slogic8u2",
@@ -10,7 +10,7 @@
       "tier": "official",
       "host": "hakeidecode",
       "kind": "driver",
-      "version": "1.0.0",
+      "version": "1.1.6",
       "apiVersion": 1,
       "manifestSchemaVersion": 1,
       "name": {
@@ -29,13 +29,13 @@
       "author": "xizeyoupan",
       "homepage": "https://github.com/yorozuyakoboproject/plugins/tree/main/packages/hakeidecode/sipeed-slogic8u2-webusb",
       "license": "MIT",
-      "manifestUrl": "./official/sipeed-slogic8u2-webusb/1.0.0/manifest.json",
+      "manifestUrl": "./official/sipeed-slogic8u2-webusb/1.1.6/manifest.json",
       "files": {
-        "manifest.json": "435d2a81c643d322991ff84c24cbd1046865d86bd85c373a7aa34f72c307b7d7",
-        "slogic8u2.js": "f57c44fba6369648881729584a6720e11b9ca4a059137ccaa8471f8f7acb270c"
+        "manifest.json": "571dbf50fcc6bcd5cd8213c49402b825aa8363a972b0d89e774dbecb910e3709",
+        "slogic8u2.js": "c8fcdbbd34041e6e89cece3e5f9632e0e5133e8d245909ba64eea35c46c13fcd"
       },
-      "size": 22441,
-      "sha256": "6983bc4e7188e934ea4c1c1c1aae25ce1611e07ae3ef91c7a1e88ea95627b629",
+      "size": 33143,
+      "sha256": "1a16b02756f080cbd0e4cea4d0a1bd9f5f245b309e59e76b1186d3675924a607",
       "hostMeta": {
         "hasWorker": true,
         "componentId": "slogic8u2"
