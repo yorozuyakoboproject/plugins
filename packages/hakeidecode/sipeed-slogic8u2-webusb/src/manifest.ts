@@ -5,7 +5,7 @@ export const manifest: PluginManifest = {
   apiVersion: 1,
   id: 'driver.slogic8u2',
   name: 'Sipeed SLogic8 U2',
-  version: '1.0.0',
+  version: '1.1.6',
   kind: 'driver',
   entry: 'slogic8u2.js',
   workerEntry: 'slogic8u2.js',

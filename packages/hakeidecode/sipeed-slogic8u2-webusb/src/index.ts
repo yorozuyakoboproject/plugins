@@ -8,7 +8,7 @@ import {
   hardwareChannelsFor,
   type HardwareChannels,
 } from './descriptor.js';
-import { SlogicTransport, type UsbApi, type UsbDevice, type UsbRead } from './transport.js';
+import { SlogicTransport, hasBulkInEndpoint, type UsbApi, type UsbDevice } from './transport.js';
 import type {
   DeviceCapabilities,
   DeviceConfiguration,
@@ -22,11 +22,36 @@ import type {
 } from '@hakei/sdk';
 import type { SlogicInitialization } from './ui.js';
 
-const TRANSFER_ALIGN = 32 * 1024;
-const TRANSFER_MIN = 32 * 1024;
-const TRANSFER_MAX = 2 * 1024 * 1024;
+const TRANSFER_ALIGN = 16 * 1024;
+const TRANSFER_MIN = 16 * 1024;
+const TRANSFER_MAX = 256 * 1024;
 const MAX_RING_TRANSFERS = 16;
-const MAX_EMPTY_READS = 16;
+const TARGET_INFLIGHT_SECONDS = 0.1;
+const MAX_QUEUED_BYTES = 64 * 1024 * 1024;
+const IS_LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+
+const lut4Cache = new Map<number, Uint16Array>();
+const lut2Cache = new Map<number, Uint32Array>();
+
+function getLut4(mask: number): Uint16Array {
+  let table = lut4Cache.get(mask);
+  if (table) return table;
+  table = new Uint16Array(256);
+  for (let b = 0; b < 256; b++) table[b] = (b & mask) | (((b >>> 4) & mask) << 8);
+  lut4Cache.set(mask, table);
+  return table;
+}
+
+function getLut2(mask: number): Uint32Array {
+  let table = lut2Cache.get(mask);
+  if (table) return table;
+  table = new Uint32Array(256);
+  for (let b = 0; b < 256; b++) {
+    table[b] = ((b & mask) | (((b >>> 2) & mask) << 8) | (((b >>> 4) & mask) << 16) | (((b >>> 6) & mask) << 24)) >>> 0;
+  }
+  lut2Cache.set(mask, table);
+  return table;
+}
 
 function normalizeSerial(value?: string): string | undefined {
   return value ? value : undefined;
@@ -40,11 +65,27 @@ function alignUp(bytes: number, align: number): number {
   return Math.ceil(bytes / align) * align;
 }
 
-function transferBytes(sampleRate: number, hwChannels: HardwareChannels, needBytes: number): number {
+function transferBytes(sampleRate: number, hwChannels: HardwareChannels, needBytes?: number): number {
   const wireRate = (sampleRate * hwChannels) / 8;
-  const target = Math.min(Math.max(alignUp(wireRate * 0.005, TRANSFER_ALIGN), TRANSFER_MIN), TRANSFER_MAX);
+  const target = Math.min(Math.max(alignUp(wireRate * 0.0064, TRANSFER_ALIGN), TRANSFER_MIN), TRANSFER_MAX);
+  if (needBytes === undefined) return target;
   const needed = Math.max(alignUp(needBytes, TRANSFER_ALIGN), TRANSFER_MIN);
   return Math.min(target, needed);
+}
+
+function streamRingDepth(
+  sampleRate: number,
+  hwChannels: HardwareChannels,
+  readBytes: number,
+  needBytes?: number,
+): number {
+  const wireRate = (sampleRate * hwChannels) / 8;
+  const targetByTime = Math.max(
+    4,
+    Math.min(MAX_RING_TRANSFERS, Math.ceil((wireRate * TARGET_INFLIGHT_SECONDS) / readBytes)),
+  );
+  if (needBytes === undefined) return targetByTime;
+  return Math.min(targetByTime, Math.max(2, Math.ceil(needBytes / readBytes)));
 }
 
 function unpackSamples(
@@ -62,8 +103,41 @@ function unpackSamples(
       destination.set(bytes.subarray(byteOffset, byteOffset + count), destinationOffset);
       return;
     }
-    for (let index = 0; index < count; index++)
-      destination[destinationOffset + index] = bytes[byteOffset + index]! & mask;
+    let src = byteOffset;
+    let dst = destinationOffset;
+    let remaining = count;
+    if (
+      IS_LITTLE_ENDIAN &&
+      remaining >= 16 &&
+      ((bytes.byteOffset + src) & 3) === 0 &&
+      ((destination.byteOffset + dst) & 3) === 0
+    ) {
+      const wordCount = remaining >>> 2;
+      const srcWords = new Uint32Array(bytes.buffer, bytes.byteOffset + src, wordCount);
+      const dstWords = new Uint32Array(destination.buffer, destination.byteOffset + dst, wordCount);
+      const mask4 = (mask * 0x01010101) >>> 0;
+      let w = 0;
+      const unrollEnd = wordCount - 3;
+      while (w < unrollEnd) {
+        dstWords[w] = srcWords[w]! & mask4;
+        dstWords[w + 1] = srcWords[w + 1]! & mask4;
+        dstWords[w + 2] = srcWords[w + 2]! & mask4;
+        dstWords[w + 3] = srcWords[w + 3]! & mask4;
+        w += 4;
+      }
+      while (w < wordCount) {
+        dstWords[w] = srcWords[w]! & mask4;
+        w++;
+      }
+      const done = wordCount << 2;
+      src += done;
+      dst += done;
+      remaining -= done;
+    }
+    while (remaining > 0) {
+      destination[dst++] = bytes[src++]! & mask;
+      remaining--;
+    }
     return;
   }
 
@@ -75,6 +149,36 @@ function unpackSamples(
     if (sampleOffsetInByte === 1 && remaining > 0) {
       destination[dst++] = (bytes[src++]! >>> 4) & mask;
       remaining--;
+    }
+    if (IS_LITTLE_ENDIAN && remaining >= 16) {
+      const lut = getLut4(mask);
+      if (((destination.byteOffset + dst) & 3) === 2) {
+        const value = bytes[src++]!;
+        destination[dst++] = value & mask;
+        destination[dst++] = (value >>> 4) & mask;
+        remaining -= 2;
+      }
+      if (((destination.byteOffset + dst) & 3) === 0 && remaining >= 4) {
+        const wordCount = remaining >>> 2;
+        const dstWords = new Uint32Array(destination.buffer, destination.byteOffset + dst, wordCount);
+        let w = 0;
+        const unrollEnd = wordCount - 3;
+        while (w < unrollEnd) {
+          dstWords[w] = lut[bytes[src]!]! | (lut[bytes[src + 1]!]! << 16);
+          dstWords[w + 1] = lut[bytes[src + 2]!]! | (lut[bytes[src + 3]!]! << 16);
+          dstWords[w + 2] = lut[bytes[src + 4]!]! | (lut[bytes[src + 5]!]! << 16);
+          dstWords[w + 3] = lut[bytes[src + 6]!]! | (lut[bytes[src + 7]!]! << 16);
+          src += 8;
+          w += 4;
+        }
+        while (w < wordCount) {
+          dstWords[w++] = lut[bytes[src]!]! | (lut[bytes[src + 1]!]! << 16);
+          src += 2;
+        }
+        const done = wordCount << 2;
+        dst += done;
+        remaining -= done;
+      }
     }
     while (remaining >= 2) {
       const value = bytes[src++]!;
@@ -92,6 +196,27 @@ function unpackSamples(
       destination[dst++] = (first >>> (slot * 2)) & mask;
       remaining--;
     }
+  }
+  if (IS_LITTLE_ENDIAN && remaining >= 16 && ((destination.byteOffset + dst) & 3) === 0) {
+    const lut = getLut2(mask);
+    const wordCount = remaining >>> 2;
+    const dstWords = new Uint32Array(destination.buffer, destination.byteOffset + dst, wordCount);
+    let w = 0;
+    const unrollEnd = wordCount - 3;
+    while (w < unrollEnd) {
+      dstWords[w] = lut[bytes[src]!]!;
+      dstWords[w + 1] = lut[bytes[src + 1]!]!;
+      dstWords[w + 2] = lut[bytes[src + 2]!]!;
+      dstWords[w + 3] = lut[bytes[src + 3]!]!;
+      src += 4;
+      w += 4;
+    }
+    while (w < wordCount) {
+      dstWords[w++] = lut[bytes[src++]!]!;
+    }
+    const done = wordCount << 2;
+    dst += done;
+    remaining -= done;
   }
   while (remaining >= 4) {
     const value = bytes[src++]!;
@@ -115,6 +240,8 @@ export class SlogicDevice implements PackedLogicDevice {
   private api: UsbApi | null = null;
   private restoring = false;
   private autoRestore = true;
+  private needsDrain = true;
+  private activeClose: Promise<void> | null = null;
   private readonly disconnected = (event: { device: UsbDevice }): void => {
     const identity = this.identity;
     if (!identity) return;
@@ -126,6 +253,7 @@ export class SlogicDevice implements PackedLogicDevice {
       (!identity.serialNumber || !deviceSerial || deviceSerial === identity.serialNumber)
     ) {
       this.identity = undefined;
+      this.needsDrain = true;
       this.onConnectionChange?.();
     }
   };
@@ -184,6 +312,7 @@ export class SlogicDevice implements PackedLogicDevice {
     const devices = (await api.getDevices()).filter(isSlogic);
     if (!devices.length) {
       this.identity = undefined;
+      this.needsDrain = true;
       this.onConnectionChange?.();
       return false;
     }
@@ -205,12 +334,7 @@ export class SlogicDevice implements PackedLogicDevice {
       this.attach(api);
       return true;
     }
-    const transport = new SlogicTransport(device);
-    try {
-      await transport.probe();
-    } finally {
-      await transport.close();
-    }
+    if (!hasBulkInEndpoint(device)) throw new this.sdk.ComponentError('driver.slogic8u2.error.unavailable');
     this.identity = {
       vendorId: device.vendorId,
       productId: device.productId,
@@ -223,6 +347,7 @@ export class SlogicDevice implements PackedLogicDevice {
 
   async disconnect(): Promise<void> {
     this.autoRestore = false;
+    this.needsDrain = true;
     this.identity = undefined;
     this.api?.removeEventListener?.('disconnect', this.disconnected);
     this.api = null;
@@ -234,10 +359,6 @@ export class SlogicDevice implements PackedLogicDevice {
     this.restoring = true;
     try {
       await this.restore();
-    } catch (error) {
-      this.identity = undefined;
-      this.onConnectionChange?.();
-      throw error;
     } finally {
       this.restoring = false;
     }
@@ -259,26 +380,34 @@ export class SlogicDevice implements PackedLogicDevice {
     )
       throw new this.sdk.ComponentError('driver.slogic8u2.error.channels');
 
+    const continuous = context.mode === 'continuous';
     const hwChannels = hardwareChannelsFor(logicChannels);
-    const total = this.sdk.sampleIndex(configuration.sampleCount);
+    const total = continuous ? null : this.sdk.sampleIndex(configuration.sampleCount);
     const device = await this.authorizedDevice();
     const transport = new SlogicTransport(device);
     const capacity = Math.max(1, Math.min(context.chunkSamples ?? CHUNK_SAMPLES, CHUNK_SAMPLES));
-    const needBytesBig = (total * BigInt(hwChannels) + 7n) / 8n;
-    const needBytes = needBytesBig > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(needBytesBig);
+    let needBytes: number | undefined;
+    if (total !== null) {
+      const needBytesBig = (total * BigInt(hwChannels) + 7n) / 8n;
+      needBytes = needBytesBig > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(needBytesBig);
+    }
     const readBytes = transferBytes(configuration.sampleRate, hwChannels, needBytes);
-    const inflight: Promise<UsbRead>[] = [];
-    const abort = (): void => {
-      void transport.close();
+    const ringDepth = streamRingDepth(configuration.sampleRate, hwChannels, readBytes, needBytes);
+    const streamConfig = {
+      readBytes,
+      ringDepth,
+      maxQueuedBytes: MAX_QUEUED_BYTES,
+      ...(needBytes !== undefined ? { totalBytes: needBytes } : {}),
     };
-    let receivedBytes = 0;
-    let emptyReads = 0;
-    let lastTransferAt = 0;
+    const abort = (): void => {
+      transport.cancel();
+    };
     let produced = 0n;
     let startSample = 0n;
     let output: Uint8Array | null = null;
     let used = 0;
     let firstFlushed = false;
+    let firstProgressReported = false;
     let progressStarted = 0;
     let progressReportedAt = 0;
     let progressReportedBytes = 0;
@@ -286,7 +415,8 @@ export class SlogicDevice implements PackedLogicDevice {
 
     const reportProgress = (complete = false): void => {
       if (!context.reportTransferProgress || !progressStarted) return;
-      const now = complete && lastTransferAt ? lastTransferAt : performance.now();
+      const receivedBytes = transport.metrics.receivedBytes;
+      const now = complete && transport.lastTransferAt ? transport.lastTransferAt : performance.now();
       const elapsedMs = now - progressStarted;
       const interval = now - progressReportedAt;
       const averageBytesPerSecond = elapsedMs > 0 ? (receivedBytes * 1000) / elapsedMs : 0;
@@ -310,6 +440,7 @@ export class SlogicDevice implements PackedLogicDevice {
         'usb.reads': transport.metrics.reads,
         'usb.receivedBytes': transport.metrics.receivedBytes,
         'usb.maxReadMs': transport.metrics.maxReadMs,
+        'usb.maxQueuedBytes': transport.metrics.maxQueuedBytes,
         'samples.produced': Number(produced),
       });
     };
@@ -323,6 +454,13 @@ export class SlogicDevice implements PackedLogicDevice {
 
     const flushChunk = (): PackedLogicChunk => {
       firstFlushed = true;
+      if (!firstProgressReported && progressStarted && transport.metrics.receivedBytes > 0) {
+        const now = performance.now();
+        if (now - progressStarted >= 15) {
+          firstProgressReported = true;
+          reportProgress();
+        }
+      }
       const chunk: PackedLogicChunk = {
         format: 'packed-logic',
         startSample,
@@ -340,11 +478,29 @@ export class SlogicDevice implements PackedLogicDevice {
     };
 
     context.signal?.addEventListener('abort', abort, { once: true });
+    let closedTransport = false;
+    const finishTransport = (): Promise<void> => {
+      if (closedTransport) return this.activeClose ?? Promise.resolve();
+      closedTransport = true;
+      const op = transport
+        .close()
+        .then((drained) => {
+          if (drained) this.needsDrain = false;
+        })
+        .catch(() => {});
+      this.activeClose = op.finally(() => {
+        if (this.activeClose === op) this.activeClose = null;
+      });
+      return this.activeClose;
+    };
     try {
-      await transport.open();
+      await this.activeClose?.catch(() => {});
       context.signal?.throwIfAborted();
-      const ring = Math.min(MAX_RING_TRANSFERS, Math.max(1, Math.ceil(needBytes / readBytes)));
-      for (let index = 0; index < ring; index++) inflight.push(transport.read(readBytes));
+      const shouldDrain = this.needsDrain;
+      this.needsDrain = true;
+      await transport.open({ drain: shouldDrain });
+      context.signal?.throwIfAborted();
+      transport.primeStream(streamConfig);
       await transport.start(configuration.sampleRate, hwChannels);
       if (context.reportTransferProgress) {
         progressStarted = progressReportedAt = performance.now();
@@ -353,33 +509,31 @@ export class SlogicDevice implements PackedLogicDevice {
       const samplesPerByte = 8 / hwChannels;
       const mask = (1 << logicChannels) - 1;
 
-      while (produced < total) {
-        if (!inflight.length) inflight.push(transport.read(readBytes));
-        const result = await inflight.shift()!;
-        context.signal?.throwIfAborted();
-        if (result.error || result.status !== 'ok')
+      while (total === null || produced < total) {
+        let bytes: Uint8Array | null;
+        try {
+          bytes = await transport.nextChunk(context.signal);
+        } catch (error) {
+          if (context.signal?.aborted) throw error;
           throw new this.sdk.ComponentError('driver.slogic8u2.error.transfer');
-        const byteLength = result.data?.byteLength ?? 0;
-        if (!byteLength) {
-          emptyReads++;
-          if (emptyReads >= MAX_EMPTY_READS) throw new this.sdk.ComponentError('driver.slogic8u2.error.transfer');
-          if (receivedBytes + inflight.length * readBytes < needBytes) inflight.push(transport.read(readBytes));
-          continue;
         }
-        emptyReads = 0;
-        lastTransferAt = performance.now();
-        receivedBytes += byteLength;
-        if (receivedBytes + inflight.length * readBytes < needBytes) inflight.push(transport.read(readBytes));
+        if (!bytes) {
+          if (context.signal?.aborted) context.signal.throwIfAborted();
+          throw new this.sdk.ComponentError('driver.slogic8u2.error.transfer');
+        }
 
-        const bytes = new Uint8Array(result.data!.buffer, result.data!.byteOffset, byteLength);
         let byteOffset = 0;
         let sampleOffsetInByte = 0;
-        while (byteOffset < bytes.length && produced < total) {
+        while (byteOffset < bytes.length && (total === null || produced < total)) {
           if (!output) await acquireOutput();
           const availableSamples = (bytes.length - byteOffset) * samplesPerByte - sampleOffsetInByte;
-          const remainingTotal = total - produced;
           const remainingCap = capacity - used;
-          const maxNeeded = remainingTotal < BigInt(remainingCap) ? Number(remainingTotal) : remainingCap;
+          const maxNeeded =
+            total === null
+              ? remainingCap
+              : total - produced < BigInt(remainingCap)
+                ? Number(total - produced)
+                : remainingCap;
           const count = Math.min(availableSamples, maxNeeded);
           unpackSamples(bytes, hwChannels, mask, byteOffset, sampleOffsetInByte, count, output!, used);
           const totalSub = sampleOffsetInByte + count;
@@ -397,8 +551,7 @@ export class SlogicDevice implements PackedLogicDevice {
       clearInterval(progressTimer);
       context.signal?.removeEventListener('abort', abort);
       reportProgress(true);
-      await transport.close();
-      await Promise.allSettled(inflight);
+      await finishTransport();
     }
   }
 
