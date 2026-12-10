@@ -237,6 +237,7 @@ export class SlogicDevice implements PackedLogicDevice {
   readonly descriptor: DeviceDescriptor = descriptor;
   onConnectionChange: (() => void) | null = null;
   private identity?: SlogicInitialization;
+  private cachedDevice: UsbDevice | null = null;
   private api: UsbApi | null = null;
   private restoring = false;
   private autoRestore = true;
@@ -253,6 +254,7 @@ export class SlogicDevice implements PackedLogicDevice {
       (!identity.serialNumber || !deviceSerial || deviceSerial === identity.serialNumber)
     ) {
       this.identity = undefined;
+      this.cachedDevice = null;
       this.needsDrain = true;
       this.onConnectionChange?.();
     }
@@ -312,6 +314,7 @@ export class SlogicDevice implements PackedLogicDevice {
     const devices = (await api.getDevices()).filter(isSlogic);
     if (!devices.length) {
       this.identity = undefined;
+      this.cachedDevice = null;
       this.needsDrain = true;
       this.onConnectionChange?.();
       return false;
@@ -325,6 +328,7 @@ export class SlogicDevice implements PackedLogicDevice {
       (devices.length === 1 ? devices[0] : undefined);
     if (!device) throw new this.sdk.ComponentError('driver.slogic8u2.error.ambiguous');
     const deviceSerial = normalizeSerial(device.serialNumber);
+    this.cachedDevice = device;
     if (
       this.identity &&
       this.identity.vendorId === device.vendorId &&
@@ -349,6 +353,7 @@ export class SlogicDevice implements PackedLogicDevice {
     this.autoRestore = false;
     this.needsDrain = true;
     this.identity = undefined;
+    this.cachedDevice = null;
     this.api?.removeEventListener?.('disconnect', this.disconnected);
     this.api = null;
     this.onConnectionChange?.();
@@ -547,11 +552,14 @@ export class SlogicDevice implements PackedLogicDevice {
       }
       if (used) yield flushChunk();
       reportDiagnostics();
+    } catch (error) {
+      if (!context.signal?.aborted) this.cachedDevice = null;
+      throw error;
     } finally {
       clearInterval(progressTimer);
       context.signal?.removeEventListener('abort', abort);
       reportProgress(true);
-      await finishTransport();
+      void finishTransport();
     }
   }
 
@@ -570,7 +578,19 @@ export class SlogicDevice implements PackedLogicDevice {
 
   private async authorizedDevice(): Promise<UsbDevice> {
     if (!this.identity) throw new this.sdk.ComponentError('driver.slogic8u2.error.disconnected');
-    const devices = (await this.usb().getDevices()).filter(
+    const api = this.usb();
+    this.attach(api);
+    const cached = this.cachedDevice;
+    if (
+      cached &&
+      isSlogic(cached) &&
+      cached.vendorId === this.identity.vendorId &&
+      cached.productId === this.identity.productId &&
+      (!this.identity.serialNumber || normalizeSerial(cached.serialNumber) === this.identity.serialNumber)
+    ) {
+      return cached;
+    }
+    const devices = (await api.getDevices()).filter(
       (device) =>
         isSlogic(device) &&
         device.vendorId === this.identity!.vendorId &&
@@ -579,7 +599,8 @@ export class SlogicDevice implements PackedLogicDevice {
     );
     if (!devices.length) throw new this.sdk.ComponentError('driver.slogic8u2.error.unavailable');
     if (devices.length > 1) throw new this.sdk.ComponentError('driver.slogic8u2.error.ambiguous');
-    return devices[0]!;
+    this.cachedDevice = devices[0]!;
+    return this.cachedDevice;
   }
 }
 
