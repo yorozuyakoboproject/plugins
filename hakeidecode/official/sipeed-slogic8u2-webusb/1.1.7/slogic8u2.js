@@ -4,7 +4,7 @@ var manifest = {
 	apiVersion: 1,
 	id: "driver.slogic8u2",
 	name: "Sipeed SLogic8 U2",
-	version: "1.1.6",
+	version: "1.1.7",
 	kind: "driver",
 	entry: "slogic8u2.js",
 	workerEntry: "slogic8u2.js",
@@ -132,9 +132,9 @@ var INTERFACE = 0;
 var ENDPOINT_IN = 1;
 var CMD_START = 177;
 var CONTROL_TIMEOUT_MS = 5500;
-var STOP_SETTLE_MS = 120;
+var STOP_SETTLE_MS = 20;
 var DRAIN_BYTES = 65536;
-var DRAIN_TIMEOUT_MS = 25;
+var DRAIN_TIMEOUT_MS = 15;
 var DRAIN_MAX_READS = 32;
 var DRAIN_GAP_READS = 8;
 var DRAIN_GAP_MS = 15;
@@ -659,6 +659,7 @@ var SlogicDevice = class {
 	descriptor = descriptor;
 	onConnectionChange = null;
 	identity;
+	cachedDevice = null;
 	api = null;
 	restoring = false;
 	autoRestore = true;
@@ -671,6 +672,7 @@ var SlogicDevice = class {
 		const deviceSerial = normalizeSerial(device.serialNumber);
 		if (device.vendorId === identity.vendorId && device.productId === identity.productId && (!identity.serialNumber || !deviceSerial || deviceSerial === identity.serialNumber)) {
 			this.identity = void 0;
+			this.cachedDevice = null;
 			this.needsDrain = true;
 			this.onConnectionChange?.();
 		}
@@ -714,6 +716,7 @@ var SlogicDevice = class {
 		const devices = (await api.getDevices()).filter(isSlogic);
 		if (!devices.length) {
 			this.identity = void 0;
+			this.cachedDevice = null;
 			this.needsDrain = true;
 			this.onConnectionChange?.();
 			return false;
@@ -724,6 +727,7 @@ var SlogicDevice = class {
 		const device = (serial ? devices.find((item) => normalizeSerial(item.serialNumber) === serial) : void 0) ?? (productMatches.length === 1 ? productMatches[0] : void 0) ?? (devices.length === 1 ? devices[0] : void 0);
 		if (!device) throw new this.sdk.ComponentError("driver.slogic8u2.error.ambiguous");
 		const deviceSerial = normalizeSerial(device.serialNumber);
+		this.cachedDevice = device;
 		if (this.identity && this.identity.vendorId === device.vendorId && this.identity.productId === device.productId && this.identity.serialNumber === deviceSerial) {
 			this.attach(api);
 			return true;
@@ -742,6 +746,7 @@ var SlogicDevice = class {
 		this.autoRestore = false;
 		this.needsDrain = true;
 		this.identity = void 0;
+		this.cachedDevice = null;
 		this.api?.removeEventListener?.("disconnect", this.disconnected);
 		this.api = null;
 		this.onConnectionChange?.();
@@ -905,11 +910,14 @@ var SlogicDevice = class {
 			}
 			if (used) yield flushChunk();
 			reportDiagnostics();
+		} catch (error) {
+			if (!context.signal?.aborted) this.cachedDevice = null;
+			throw error;
 		} finally {
 			clearInterval(progressTimer);
 			context.signal?.removeEventListener("abort", abort);
 			reportProgress(true);
-			await finishTransport();
+			finishTransport();
 		}
 	}
 	usb() {
@@ -925,10 +933,15 @@ var SlogicDevice = class {
 	}
 	async authorizedDevice() {
 		if (!this.identity) throw new this.sdk.ComponentError("driver.slogic8u2.error.disconnected");
-		const devices = (await this.usb().getDevices()).filter((device) => isSlogic(device) && device.vendorId === this.identity.vendorId && device.productId === this.identity.productId && (!this.identity.serialNumber || normalizeSerial(device.serialNumber) === this.identity.serialNumber));
+		const api = this.usb();
+		this.attach(api);
+		const cached = this.cachedDevice;
+		if (cached && isSlogic(cached) && cached.vendorId === this.identity.vendorId && cached.productId === this.identity.productId && (!this.identity.serialNumber || normalizeSerial(cached.serialNumber) === this.identity.serialNumber)) return cached;
+		const devices = (await api.getDevices()).filter((device) => isSlogic(device) && device.vendorId === this.identity.vendorId && device.productId === this.identity.productId && (!this.identity.serialNumber || normalizeSerial(device.serialNumber) === this.identity.serialNumber));
 		if (!devices.length) throw new this.sdk.ComponentError("driver.slogic8u2.error.unavailable");
 		if (devices.length > 1) throw new this.sdk.ComponentError("driver.slogic8u2.error.ambiguous");
-		return devices[0];
+		this.cachedDevice = devices[0];
+		return this.cachedDevice;
 	}
 };
 function createWorker(sdk) {
